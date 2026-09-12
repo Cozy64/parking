@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "365599574938",
+    "project_id": "cozyparking",
+    "storage_bucket": "cozyparking.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:365599574938:android:53cfc1bb5730d3f07c4823",
+        "android_client_info": {
+          "package_name": "com.example.parking"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCMXUoAJFlOktVNrfdxpiYyxYluUKGyOAA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
