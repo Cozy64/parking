@@ -1,0 +1,282 @@
+import 'package:flutter/material.dart';
+
+import '../models/app_user.dart';
+import '../models/parking_space.dart';
+import '../services/parking_repository.dart';
+
+const List<String> kParkingAmenities = [
+  'Covered',
+  'EV Charger',
+  'Gated',
+  '24/7 Access',
+  'Well Lit',
+  'Security Camera',
+];
+
+/// Modal sheet for creating or editing a host's parking space listing.
+class SpaceFormSheet extends StatefulWidget {
+  const SpaceFormSheet({
+    super.key,
+    required this.repository,
+    required this.currentUser,
+    this.existingSpace,
+  });
+
+  final ParkingRepository repository;
+  final AppUser currentUser;
+  final ParkingSpace? existingSpace;
+
+  @override
+  State<SpaceFormSheet> createState() => _SpaceFormSheetState();
+}
+
+class _SpaceFormSheetState extends State<SpaceFormSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titleController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _rateController;
+  late final TextEditingController _descriptionController;
+  late final Set<String> _selectedAmenities;
+  late bool _isListed;
+  bool _isSaving = false;
+  String? _errorText;
+
+  bool get _isEditing => widget.existingSpace != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final space = widget.existingSpace;
+    _titleController = TextEditingController(text: space?.title ?? '');
+    _addressController = TextEditingController(text: space?.address ?? '');
+    _rateController = TextEditingController(
+      text: space != null ? space.hourlyRate.toStringAsFixed(2) : '',
+    );
+    _descriptionController =
+        TextEditingController(text: space?.description ?? '');
+    _selectedAmenities = {...?space?.amenities};
+    _isListed = space?.isListed ?? true;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _addressController.dispose();
+    _rateController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isSaving) {
+      return;
+    }
+
+    final rate = double.parse(_rateController.text.trim());
+    setState(() {
+      _isSaving = true;
+      _errorText = null;
+    });
+
+    try {
+      if (_isEditing) {
+        await widget.repository.updateSpace(
+          space: widget.existingSpace!,
+          title: _titleController.text,
+          address: _addressController.text,
+          description: _descriptionController.text,
+          hourlyRate: rate,
+          amenities: _selectedAmenities.toList(),
+          isListed: _isListed,
+        );
+      } else {
+        await widget.repository.createSpace(
+          owner: widget.currentUser,
+          title: _titleController.text,
+          address: _addressController.text,
+          description: _descriptionController.text,
+          hourlyRate: rate,
+          amenities: _selectedAmenities.toList(),
+        );
+      }
+
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _errorText = error.toString();
+          _isSaving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isEditing ? 'Edit Parking Space' : 'List a Parking Space',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_errorText != null) ...[
+                MaterialBanner(
+                  backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                  content: Text(
+                    _errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => setState(() => _errorText = null),
+                      child: const Text('Dismiss'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextFormField(
+                controller: _titleController,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Space title',
+                  hintText: 'e.g. Covered Driveway near Main St',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().length < 3) {
+                    return 'Enter a title (at least 3 characters).';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _addressController,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Address or location',
+                  hintText: 'e.g. 240 Oak Ave, Bay #2',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().length < 4) {
+                    return 'Enter the space address or location.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _rateController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Hourly rate (USD)',
+                  prefixText: '\$ ',
+                  suffixText: '/ hr',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final parsed = double.tryParse(value?.trim() ?? '');
+                  if (parsed == null || parsed <= 0) {
+                    return 'Enter a valid hourly rate greater than 0.';
+                  }
+                  if (parsed > 500) {
+                    return 'Hourly rate looks too high (max \$500/hr).';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _descriptionController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Access instructions & notes',
+                  hintText: 'Gate code details, clearance height, vehicle size...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Amenities',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: kParkingAmenities.map((amenity) {
+                  final selected = _selectedAmenities.contains(amenity);
+                  return FilterChip(
+                    label: Text(amenity),
+                    selected: selected,
+                    onSelected: (value) {
+                      setState(() {
+                        if (value) {
+                          _selectedAmenities.add(amenity);
+                        } else {
+                          _selectedAmenities.remove(amenity);
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              if (_isEditing) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Visible to renters'),
+                  subtitle: const Text('Pause listing if temporarily unavailable'),
+                  value: _isListed,
+                  onChanged: (value) => setState(() => _isListed = value),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _isSaving ? null : _submit,
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(_isEditing ? Icons.save_outlined : Icons.add_location_alt),
+                label: Text(_isEditing ? 'Save Changes' : 'Publish Space'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

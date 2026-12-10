@@ -12,7 +12,20 @@
           "package_name": "com.example.parking"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "365599574938-21r1u7ufc7j38fhdogaa479us2nj07b7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.parking",
+            "certificate_hash": "22a1e9851fe6959fddbf5363fb4e40f12ae731ef"
+          }
+        },
+        {
+          "client_id": "365599574938-513jn43f6a6nusehsu9p6gojf4lj1u6l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCMXUoAJFlOktVNrfdxpiYyxYluUKGyOAA"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "365599574938-513jn43f6a6nusehsu9p6gojf4lj1u6l.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "365599574938-05r7m73n93lji41a0g03ps7eidh6hjn7.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.parking"
+              }
+            }
+          ]
         }
       }
     }

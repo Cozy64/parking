@@ -56,22 +56,24 @@ class DefaultFirebaseOptions {
     projectId: 'cozyparking',
     storageBucket: 'cozyparking.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDqBqBC9zYUU155sKP3iVNcYDwFpL9iLdE',
     appId: '1:365599574938:ios:c28dc8b287a201ed7c4823',
     messagingSenderId: '365599574938',
     projectId: 'cozyparking',
     storageBucket: 'cozyparking.firebasestorage.app',
+    androidClientId: '365599574938-21r1u7ufc7j38fhdogaa479us2nj07b7.apps.googleusercontent.com',
+    iosClientId: '365599574938-05r7m73n93lji41a0g03ps7eidh6hjn7.apps.googleusercontent.com',
     iosBundleId: 'com.example.parking',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyDqBqBC9zYUU155sKP3iVNcYDwFpL9iLdE',
     appId: '1:365599574938:ios:c28dc8b287a201ed7c4823',
     messagingSenderId: '365599574938',
     projectId: 'cozyparking',
     storageBucket: 'cozyparking.firebasestorage.app',
+    androidClientId: '365599574938-21r1u7ufc7j38fhdogaa479us2nj07b7.apps.googleusercontent.com',
+    iosClientId: '365599574938-05r7m73n93lji41a0g03ps7eidh6hjn7.apps.googleusercontent.com',
     iosBundleId: 'com.example.parking',
   );
 
