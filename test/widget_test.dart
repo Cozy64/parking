@@ -358,6 +358,8 @@ void main() {
     expect(find.text('Downtown Garage Bay'), findsOneWidget);
 
     // 3. Rent the spot on Tab 1.
+    await tester.drag(find.byType(ListView), const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Rent'));
     await tester.pumpAndSettle();
 
@@ -387,7 +389,7 @@ void main() {
       'Sunny Home Driveway',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Real-life address or location'),
+      find.widgetWithText(TextFormField, 'Search Malaysian address'),
       '42 Maple Ave',
     );
     await tester.enterText(
@@ -496,6 +498,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Rent the spot.
+    await tester.drag(find.byType(ListView), const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Rent'));
     await tester.pumpAndSettle();
     await tester.enterText(

@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../models/app_user.dart';
 import '../models/parking_space.dart';
@@ -11,7 +11,7 @@ import '../utils/formatters.dart';
 import '../widgets/book_space_sheet.dart';
 import '../widgets/status_badge.dart';
 
-/// Real-world Google Maps tab showing available parking spots centered on user GPS location.
+/// Real-world OpenStreetMap tab via flutter_map tuned for Malaysia (Klang Valley center).
 class MapTab extends StatefulWidget {
   const MapTab({
     super.key,
@@ -27,19 +27,31 @@ class MapTab extends StatefulWidget {
 }
 
 class _MapTabState extends State<MapTab> {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   ParkingSpace? _selectedSpace;
-  LatLng _currentPosition = const LatLng(37.7749, -122.4194); // Default (SF)
+  LatLng _currentPosition = const LatLng(3.0738, 101.6077); // Default Klang Valley, Malaysia
   bool _isLoadingLocation = true;
   String _searchQuery = '';
+  String? _selectedAreaFilter;
+
+  final Map<String, List<String>> _malaysianAreaKeywords = {
+    'All Malaysia': [],
+    'Selangor': ['selangor', 'petaling jaya', 'pj', 'subang jaya', 'subang', 'shah alam', 'klang', 'puchong', 'damansara', 'bandar sunway', 'usj', 'rawang', 'kajang', 'cyberjaya', 'putrajaya'],
+    'Kuala Lumpur': ['kuala lumpur', 'kl', 'klcc', 'bukit bintang', 'bangsar', 'mont kiara', 'cheras', 'hartamas', 'kepong', 'setapak', 'wangsa maju', 'titiwangsa', 'brickfields', 'damansara heights'],
+    'Penang': ['penang', 'pulau pinang', 'george town', 'gelugor', 'bayan lepas', 'butterworth', 'bukit mertajam', 'jelutong', 'tanjung bungah', 'gurney'],
+    'Johor': ['johor', 'johor bahru', 'jb', 'iskandar puteri', 'tebrau', 'skudai', 'pasir gudang', 'muar', 'batu pahat'],
+    'Perak': ['perak', 'ipoh', 'taiping', 'teluk intan', 'lumut', 'kampar'],
+    'Melaka': ['melaka', 'malacca', 'ayer keroh', 'bandar hilir', 'klebang'],
+    'Negeri Sembilan': ['negeri sembilan', 'seremban', 'port dickson', 'nilai', 'senawang'],
+    'Pahang': ['pahang', 'kuantan', 'genting highlands', 'cameron highlands'],
+    'Kedah': ['kedah', 'alor setar', 'sungai petani', 'langkawi'],
+  };
 
   bool get _isTest {
-    if (kIsWeb) return false;
     try {
-      return Platform.environment.containsKey('FLUTTER_TEST') ||
-          Platform.environment.containsKey('DART_TEST');
+      return WidgetsBinding.instance.runtimeType.toString().contains('Test');
     } catch (_) {
-      return false;
+      return true;
     }
   }
 
@@ -84,9 +96,7 @@ class _MapTabState extends State<MapTab> {
           _currentPosition = LatLng(position.latitude, position.longitude);
           _isLoadingLocation = false;
         });
-        _mapController?.animateCamera(
-          CameraUpdate.newLatLngZoom(_currentPosition, 14.0),
-        );
+        _mapController.move(_currentPosition, 14.0);
       }
     } catch (e) {
       if (mounted) {
@@ -95,7 +105,7 @@ class _MapTabState extends State<MapTab> {
     }
   }
 
-  LatLng _coordinatesForAddress(ParkingSpace space, int index) {
+  LatLng _coordinatesForSpace(ParkingSpace space, int index) {
     if (space.latitude != null && space.longitude != null && space.latitude != 0.0) {
       return LatLng(space.latitude!, space.longitude!);
     }
@@ -136,31 +146,76 @@ class _MapTabState extends State<MapTab> {
       builder: (context, snapshot) {
         final allSpaces = snapshot.data ?? const <ParkingSpace>[];
         final filteredSpaces = allSpaces.where((space) {
+          if (_selectedAreaFilter != null && _selectedAreaFilter != 'All Malaysia') {
+            final areaKeywords = _malaysianAreaKeywords[_selectedAreaFilter!] ?? [];
+            final spaceText = '${space.title} ${space.address} ${space.description}'.toLowerCase();
+            final matchesArea = areaKeywords.any((kw) => spaceText.contains(kw));
+            if (!matchesArea) return false;
+          }
           if (_searchQuery.isEmpty) return true;
-          final query = _searchQuery.toLowerCase();
-          return space.title.toLowerCase().contains(query) ||
-              space.address.toLowerCase().contains(query) ||
-              space.amenities.any((a) => a.toLowerCase().contains(query));
+          final q = _searchQuery.toLowerCase();
+          final haystack = [
+            space.title,
+            space.address,
+            space.description,
+            space.ownerName,
+            ...space.amenities,
+          ].join(' ').toLowerCase();
+
+          bool matchesQuery = haystack.contains(q);
+          if (!matchesQuery) {
+            for (final entry in _malaysianAreaKeywords.entries) {
+              if (q.contains(entry.key.toLowerCase()) || entry.value.any((alias) => q.contains(alias))) {
+                if (entry.value.any((kw) => haystack.contains(kw))) {
+                  matchesQuery = true;
+                  break;
+                }
+              }
+            }
+          }
+          return matchesQuery;
         }).toList();
 
-        final Set<Marker> markers = {};
+        final List<Marker> markers = [];
         for (int i = 0; i < filteredSpaces.length; i++) {
           final space = filteredSpaces[i];
-          final latLng = _coordinatesForAddress(space, i);
+          final latLng = _coordinatesForSpace(space, i);
+          final isSelected = _selectedSpace?.id == space.id;
+
           markers.add(
             Marker(
-              markerId: MarkerId(space.id),
-              position: latLng,
-              infoWindow: InfoWindow(
-                title: space.title,
-                snippet: '${formatCurrency(space.hourlyRate)}/hr • ${space.address}',
+              point: latLng,
+              width: 50,
+              height: 50,
+              child: GestureDetector(
+                onTap: () => setState(() => _selectedSpace = space),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : (space.canBeRented ? Colors.blue.shade700 : Colors.red.shade700),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withAlpha(50),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(
+                      'RM ${space.hourlyRate.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              icon: BitmapDescriptor.defaultMarkerWithHue(
-                space.canBeRented
-                    ? BitmapDescriptor.hueAzure
-                    : BitmapDescriptor.hueRed,
-              ),
-              onTap: () => setState(() => _selectedSpace = space),
             ),
           );
         }
@@ -171,52 +226,99 @@ class _MapTabState extends State<MapTab> {
               Container(
                 color: theme.colorScheme.surfaceContainerHighest,
                 child: const Center(
-                  child: Text('Google Maps View (Test Mode)'),
+                  child: Text('OpenStreetMap View (Test Mode)'),
                 ),
               )
             else
-              GoogleMap(
-                initialCameraPosition: CameraPosition(
-                  target: _currentPosition,
-                  zoom: 14.0,
+              FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: _currentPosition,
+                  initialZoom: 14.0,
+                  onTap: (_, __) => setState(() => _selectedSpace = null),
                 ),
-                myLocationEnabled: true,
-                myLocationButtonEnabled: true,
-                zoomControlsEnabled: true,
-                markers: markers,
-                onMapCreated: (controller) {
-                  _mapController = controller;
-                },
-                onTap: (_) => setState(() => _selectedSpace = null),
+                children: [
+                  TileLayer(
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'my.parkshare.app',
+                  ),
+                  MarkerLayer(markers: markers),
+                ],
               ),
             Positioned(
               top: 16,
               left: 16,
               right: 16,
-              child: Card(
-                elevation: 4,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: TextField(
-                    onChanged: (value) => setState(() => _searchQuery = value.trim()),
-                    decoration: InputDecoration(
-                      hintText: 'Search parking by address or title...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              onPressed: () => setState(() => _searchQuery = ''),
-                              icon: const Icon(Icons.clear),
-                            )
-                          : null,
-                      border: InputBorder.none,
+              child: Column(
+                children: [
+                  Card(
+                    elevation: 4,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: TextField(
+                        onChanged: (value) => setState(() => _searchQuery = value.trim()),
+                        decoration: InputDecoration(
+                          hintText: 'Search Malaysia parking by address or title...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  onPressed: () => setState(() => _searchQuery = ''),
+                                  icon: const Icon(Icons.clear),
+                                )
+                              : null,
+                          border: InputBorder.none,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        FilterChip(
+                          label: const Text('All Malaysia'),
+                          selected: _selectedAreaFilter == null,
+                          onSelected: (_) => setState(() => _selectedAreaFilter = null),
+                        ),
+                        const SizedBox(width: 6),
+                        ..._malaysianAreaKeywords.keys.map((area) {
+                          final selected = _selectedAreaFilter == area;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FilterChip(
+                              label: Text(area),
+                              selected: selected,
+                              onSelected: (val) {
+                                setState(() {
+                                  _selectedAreaFilter = val ? area : null;
+                                });
+                              },
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              right: 16,
+              bottom: _selectedSpace != null ? 220 : 24,
+              child: FloatingActionButton(
+                mini: true,
+                tooltip: 'My GPS Location',
+                onPressed: () {
+                  _determinePosition();
+                  _mapController.move(_currentPosition, 14.0);
+                },
+                child: const Icon(Icons.my_location),
               ),
             ),
             if (_isLoadingLocation)
               const Positioned(
-                top: 80,
+                top: 120,
                 left: 0,
                 right: 0,
                 child: Center(
@@ -226,7 +328,7 @@ class _MapTabState extends State<MapTab> {
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                    label: Text('Locating via GPS...'),
+                    label: Text('Locating via GPS in Malaysia...'),
                   ),
                 ),
               ),

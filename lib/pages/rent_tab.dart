@@ -33,6 +33,20 @@ class _RentTabState extends State<RentTab> {
   String _query = '';
   Set<String> _selectedAmenityFilters = {};
   double _maxPriceFilter = 50.0;
+  String? _selectedAreaFilter;
+
+  final Map<String, List<String>> _malaysianAreaKeywords = {
+    'All Malaysia': [],
+    'Selangor': ['selangor', 'petaling jaya', 'pj', 'subang jaya', 'subang', 'shah alam', 'klang', 'puchong', 'damansara', 'bandar sunway', 'usj', 'rawang', 'kajang', 'cyberjaya', 'putrajaya'],
+    'Kuala Lumpur': ['kuala lumpur', 'kl', 'klcc', 'bukit bintang', 'bangsar', 'mont kiara', 'cheras', 'hartamas', 'kepong', 'setapak', 'wangsa maju', 'titiwangsa', 'brickfields', 'damansara heights'],
+    'Penang': ['penang', 'pulau pinang', 'george town', 'gelugor', 'bayan lepas', 'butterworth', 'bukit mertajam', 'jelutong', 'tanjung bungah', 'gurney'],
+    'Johor': ['johor', 'johor bahru', 'jb', 'iskandar puteri', 'tebrau', 'skudai', 'pasir gudang', 'muar', 'batu pahat'],
+    'Perak': ['perak', 'ipoh', 'taiping', 'teluk intan', 'lumut', 'kampar'],
+    'Melaka': ['melaka', 'malacca', 'ayer keroh', 'bandar hilir', 'klebang'],
+    'Negeri Sembilan': ['negeri sembilan', 'seremban', 'port dickson', 'nilai', 'senawang'],
+    'Pahang': ['pahang', 'kuantan', 'genting highlands', 'cameron highlands'],
+    'Kedah': ['kedah', 'alor setar', 'sungai petani', 'langkawi'],
+  };
 
   @override
   void dispose() {
@@ -251,6 +265,35 @@ class _RentTabState extends State<RentTab> {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
+                  children: [
+                    FilterChip(
+                      label: const Text('All Malaysia'),
+                      selected: _selectedAreaFilter == null,
+                      onSelected: (_) => setState(() => _selectedAreaFilter = null),
+                    ),
+                    const SizedBox(width: 6),
+                    ..._malaysianAreaKeywords.keys.map((area) {
+                      final selected = _selectedAreaFilter == area;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilterChip(
+                          label: Text(area),
+                          selected: selected,
+                          onSelected: (val) {
+                            setState(() {
+                              _selectedAreaFilter = val ? area : null;
+                            });
+                          },
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
                   children: ['Covered', 'EV Charger', 'Gated', '24/7 Access', 'Security Camera'].map((amenity) {
                     final selected = _selectedAmenityFilters.contains(amenity);
                     return Padding(
@@ -298,9 +341,16 @@ class _RentTabState extends State<RentTab> {
                     return false;
                   }
                 }
+                if (_selectedAreaFilter != null && _selectedAreaFilter != 'All Malaysia') {
+                  final areaKeywords = _malaysianAreaKeywords[_selectedAreaFilter!] ?? [];
+                  final spaceText = '${space.title} ${space.address} ${space.description}'.toLowerCase();
+                  final matchesArea = areaKeywords.any((kw) => spaceText.contains(kw));
+                  if (!matchesArea) return false;
+                }
                 if (_query.isEmpty) {
                   return true;
                 }
+                final q = _query.toLowerCase();
                 final haystack = [
                   space.title,
                   space.address,
@@ -308,7 +358,19 @@ class _RentTabState extends State<RentTab> {
                   space.ownerName,
                   ...space.amenities,
                 ].join(' ').toLowerCase();
-                return haystack.contains(_query);
+
+                bool matchesQuery = haystack.contains(q);
+                if (!matchesQuery) {
+                  for (final entry in _malaysianAreaKeywords.entries) {
+                    if (q.contains(entry.key.toLowerCase()) || entry.value.any((alias) => q.contains(alias))) {
+                      if (entry.value.any((kw) => haystack.contains(kw))) {
+                        matchesQuery = true;
+                        break;
+                      }
+                    }
+                  }
+                }
+                return matchesQuery;
               }).toList();
 
               if (filtered.isEmpty) {

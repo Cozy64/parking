@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/app_user.dart';
 import '../models/parking_space.dart';
 import '../services/parking_repository.dart';
+import 'map_picker_dialog.dart';
 
 const List<String> kParkingAmenities = [
   'Covered',
@@ -98,7 +99,7 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
     setState(() => _isLoadingSuggestions = true);
     try {
       final uri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeComponent(query)}&limit=5',
+        'https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeComponent(query)}&countrycodes=my&limit=5',
       );
       final response = await http.get(uri, headers: {'User-Agent': 'ParkShareApp'});
       if (response.statusCode == 200) {
@@ -252,13 +253,44 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                 },
               ),
               const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Address in Malaysia',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final result = await showDialog<Map<String, dynamic>>(
+                        context: context,
+                        builder: (context) => MapPickerDialog(
+                          initialLatitude: _selectedLatitude,
+                          initialLongitude: _selectedLongitude,
+                        ),
+                      );
+                      if (result != null && mounted) {
+                        setState(() {
+                          _addressController.text = result['address'] as String;
+                          _selectedLatitude = result['lat'] as double;
+                          _selectedLongitude = result['lon'] as double;
+                        });
+                      }
+                    },
+                    icon: const Icon(Icons.map_outlined, size: 16),
+                    label: const Text('Pick on Map'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _addressController,
                 textInputAction: TextInputAction.next,
                 onChanged: _searchAddress,
                 decoration: InputDecoration(
-                  labelText: 'Real-life address or location',
-                  hintText: 'Type to search real-world addresses...',
+                  labelText: 'Search Malaysian address',
+                  hintText: 'e.g. KLCC, Bangsar, Penang...',
                   border: const OutlineInputBorder(),
                   suffixIcon: _isLoadingSuggestions
                       ? const SizedBox(
@@ -273,7 +305,7 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                 ),
                 validator: (value) {
                   if (value == null || value.trim().length < 4) {
-                    return 'Enter the space address or location.';
+                    return 'Enter the space address in Malaysia.';
                   }
                   return null;
                 },
