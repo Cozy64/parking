@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
 import '../services/parking_repository.dart';
+import '../app.dart';
 import 'host_tab.dart';
+import 'map_tab.dart';
 import 'rent_tab.dart';
 
 /// Main authenticated shell with 1 unified account and 2 tabs: Rent & Host.
@@ -73,6 +75,37 @@ class _HomeShellState extends State<HomeShell> {
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
               ),
+              const SizedBox(height: 16),
+              Text(
+                'Theme Mode',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('System'),
+                    icon: Icon(Icons.brightness_auto, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Light'),
+                    icon: Icon(Icons.light_mode, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Dark'),
+                    icon: Icon(Icons.dark_mode, size: 16),
+                  ),
+                ],
+                selected: {MyApp.of(context).themeMode},
+                onSelectionChanged: (selection) {
+                  MyApp.of(context).setThemeMode(selection.first);
+                },
+              ),
             ],
           ),
           actions: [
@@ -96,12 +129,28 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['Rent a Space', 'Host Your Spaces'];
+    final titles = ['Rent a Space', 'Parking Map', 'Host Your Spaces'];
 
     return Scaffold(
       appBar: AppBar(
         title: Text(titles[_selectedTab]),
         actions: [
+          IconButton(
+            tooltip: 'Toggle Theme',
+            onPressed: () {
+              final currentMode = MyApp.of(context).themeMode;
+              final brightness = Theme.of(context).brightness;
+              final newMode = brightness == Brightness.dark
+                  ? ThemeMode.light
+                  : ThemeMode.dark;
+              MyApp.of(context).setThemeMode(newMode);
+            },
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? Icons.light_mode
+                  : Icons.dark_mode,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ActionChip(
@@ -119,6 +168,10 @@ class _HomeShellState extends State<HomeShell> {
             repository: widget.parkingRepository,
             currentUser: widget.user,
           ),
+          MapTab(
+            repository: widget.parkingRepository,
+            currentUser: widget.user,
+          ),
           HostTab(
             repository: widget.parkingRepository,
             currentUser: widget.user,
@@ -133,6 +186,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.directions_car_outlined),
             selectedIcon: Icon(Icons.directions_car),
             label: 'Rent Spot',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map),
+            label: 'Parking Map',
           ),
           NavigationDestination(
             icon: Icon(Icons.garage_outlined),

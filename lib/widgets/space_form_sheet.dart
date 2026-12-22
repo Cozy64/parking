@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../models/app_user.dart';
 import '../models/parking_space.dart';
@@ -38,6 +40,15 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
   late final TextEditingController _descriptionController;
   late final Set<String> _selectedAmenities;
   late bool _isListed;
+  late TimeOfDay _startTime;
+  late TimeOfDay _endTime;
+  late DateTime _availableStartDate;
+  
+  double? _selectedLatitude;
+  double? _selectedLongitude;
+  List<Map<String, dynamic>> _addressSuggestions = [];
+  bool _isLoadingSuggestions = false;
+
   bool _isSaving = false;
   String? _errorText;
 
@@ -56,6 +67,56 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
         TextEditingController(text: space?.description ?? '');
     _selectedAmenities = {...?space?.amenities};
     _isListed = space?.isListed ?? true;
+    _startTime = _parseTimeOfDay(space?.availableStartTime ?? '08:00');
+    _endTime = _parseTimeOfDay(space?.availableEndTime ?? '20:00');
+    _availableStartDate = space?.availableStartDate ?? DateTime.now();
+    _selectedLatitude = space?.latitude;
+    _selectedLongitude = space?.longitude;
+  }
+
+  TimeOfDay _parseTimeOfDay(String timeStr) {
+    final parts = timeStr.split(':');
+    if (parts.length == 2) {
+      final hour = int.tryParse(parts[0]) ?? 8;
+      final minute = int.tryParse(parts[1]) ?? 0;
+      return TimeOfDay(hour: hour, minute: minute);
+    }
+    return const TimeOfDay(hour: 8, minute: 0);
+  }
+
+  String _formatTimeOfDay(TimeOfDay time) {
+    final h = time.hour.toString().padLeft(2, '0');
+    final m = time.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  Future<void> _searchAddress(String query) async {
+    if (query.trim().length < 3) {
+      setState(() => _addressSuggestions = []);
+      return;
+    }
+    setState(() => _isLoadingSuggestions = true);
+    try {
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeComponent(query)}&limit=5',
+      );
+      final response = await http.get(uri, headers: {'User-Agent': 'ParkShareApp'});
+      if (response.statusCode == 200) {
+        final List data = jsonDecode(response.body);
+        setState(() {
+          _addressSuggestions = data.map((item) => {
+            'display_name': item['display_name'] as String,
+            'lat': double.tryParse(item['lat']?.toString() ?? '0') ?? 0.0,
+            'lon': double.tryParse(item['lon']?.toString() ?? '0') ?? 0.0,
+          }).toList();
+          _isLoadingSuggestions = false;
+        });
+      } else {
+        setState(() => _isLoadingSuggestions = false);
+      }
+    } catch (_) {
+      setState(() => _isLoadingSuggestions = false);
+    }
   }
 
   @override
@@ -73,6 +134,9 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
     }
 
     final rate = double.parse(_rateController.text.trim());
+    final startTimeStr = _formatTimeOfDay(_startTime);
+    final endTimeStr = _formatTimeOfDay(_endTime);
+
     setState(() {
       _isSaving = true;
       _errorText = null;
@@ -88,6 +152,11 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
           hourlyRate: rate,
           amenities: _selectedAmenities.toList(),
           isListed: _isListed,
+          availableStartTime: startTimeStr,
+          availableEndTime: endTimeStr,
+          availableStartDate: _availableStartDate,
+          latitude: _selectedLatitude,
+          longitude: _selectedLongitude,
         );
       } else {
         await widget.repository.createSpace(
@@ -97,6 +166,11 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
           description: _descriptionController.text,
           hourlyRate: rate,
           amenities: _selectedAmenities.toList(),
+          availableStartTime: startTimeStr,
+          availableEndTime: endTimeStr,
+          availableStartDate: _availableStartDate,
+          latitude: _selectedLatitude,
+          longitude: _selectedLongitude,
         );
       }
 
@@ -116,6 +190,7 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final theme = Theme.of(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
@@ -131,7 +206,7 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                   Expanded(
                     child: Text(
                       _isEditing ? 'Edit Parking Space' : 'List a Parking Space',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                     ),
@@ -145,11 +220,11 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
               const SizedBox(height: 12),
               if (_errorText != null) ...[
                 MaterialBanner(
-                  backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                  backgroundColor: theme.colorScheme.errorContainer,
                   content: Text(
                     _errorText!,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onErrorContainer,
+                      color: theme.colorScheme.onErrorContainer,
                     ),
                   ),
                   actions: [
@@ -180,10 +255,21 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
               TextFormField(
                 controller: _addressController,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Address or location',
-                  hintText: 'e.g. 240 Oak Ave, Bay #2',
-                  border: OutlineInputBorder(),
+                onChanged: _searchAddress,
+                decoration: InputDecoration(
+                  labelText: 'Real-life address or location',
+                  hintText: 'Type to search real-world addresses...',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: _isLoadingSuggestions
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: Padding(
+                            padding: EdgeInsets.all(12),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : const Icon(Icons.search),
                 ),
                 validator: (value) {
                   if (value == null || value.trim().length < 4) {
@@ -192,6 +278,38 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                   return null;
                 },
               ),
+              if (_addressSuggestions.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 4),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: theme.colorScheme.outlineVariant),
+                  ),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _addressSuggestions.length,
+                    itemBuilder: (context, index) {
+                      final suggestion = _addressSuggestions[index];
+                      return ListTile(
+                        leading: const Icon(Icons.location_on, size: 18),
+                        title: Text(
+                          suggestion['display_name'],
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        onTap: () {
+                          setState(() {
+                            _addressController.text = suggestion['display_name'];
+                            _selectedLatitude = suggestion['lat'];
+                            _selectedLongitude = suggestion['lon'];
+                            _addressSuggestions = [];
+                          });
+                        },
+                      );
+                    },
+                  ),
+                ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _rateController,
@@ -199,8 +317,8 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                     const TextInputType.numberWithOptions(decimal: true),
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  labelText: 'Hourly rate (USD)',
-                  prefixText: '\$ ',
+                  labelText: 'Hourly rate (MYR)',
+                  prefixText: 'RM ',
                   suffixText: '/ hr',
                   border: OutlineInputBorder(),
                 ),
@@ -210,7 +328,7 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                     return 'Enter a valid hourly rate greater than 0.';
                   }
                   if (parsed > 500) {
-                    return 'Hourly rate looks too high (max \$500/hr).';
+                    return 'Hourly rate looks too high (max RM 500/hr).';
                   }
                   return null;
                 },
@@ -228,7 +346,7 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
               const SizedBox(height: 14),
               Text(
                 'Amenities',
-                style: Theme.of(context).textTheme.labelLarge,
+                style: theme.textTheme.labelLarge,
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -251,8 +369,67 @@ class _SpaceFormSheetState extends State<SpaceFormSheet> {
                   );
                 }).toList(),
               ),
+              const SizedBox(height: 16),
+              Text(
+                'Availability Date & Time Range',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _availableStartDate,
+                    firstDate: DateTime.now().subtract(const Duration(days: 1)),
+                    lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+                  );
+                  if (picked != null) {
+                    setState(() => _availableStartDate = picked);
+                  }
+                },
+                icon: const Icon(Icons.calendar_today, size: 18),
+                label: Text(
+                  'Available From Date: ${_availableStartDate.month}/${_availableStartDate.day}/${_availableStartDate.year}',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await showTimePicker(
+                          context: context,
+                          initialTime: _startTime,
+                        );
+                        if (picked != null) {
+                          setState(() => _startTime = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.schedule, size: 18),
+                      label: Text('From: ${_startTime.format(context)}'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await showTimePicker(
+                          context: context,
+                          initialTime: _endTime,
+                        );
+                        if (picked != null) {
+                          setState(() => _endTime = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.schedule_outlined, size: 18),
+                      label: Text('To: ${_endTime.format(context)}'),
+                    ),
+                  ),
+                ],
+              ),
               if (_isEditing) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Visible to renters'),

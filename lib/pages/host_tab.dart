@@ -7,6 +7,7 @@ import '../services/parking_repository.dart';
 import '../utils/formatters.dart';
 import '../widgets/space_form_sheet.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/qr_scanner_dialog.dart';
 
 enum _HostView { listings, bookings }
 
@@ -455,6 +456,14 @@ class _HostSpaceCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
+                        'Uploaded: ${formatShortDate(space.createdAt)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 10,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
                         space.title,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
@@ -465,6 +474,14 @@ class _HostSpaceCard extends StatelessWidget {
                         space.address,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Available from: ${formatShortDate(space.availableStartDate)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -502,10 +519,24 @@ class _HostSpaceCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Rented by ${activeBooking!.renterName} (${activeBooking!.vehiclePlate}) • ${formatCurrency(activeBooking!.totalPrice)}',
+                        'Rented by ${activeBooking!.renterName} (${activeBooking!.vehiclePlate})',
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => QrScannerDialog(
+                              bookingId: activeBooking!.id,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.qr_code_scanner, size: 16),
+                      label: const Text('Scan Pass'),
+                    ),
+                    const SizedBox(width: 8),
                     if (onCompleteActiveBooking != null)
                       TextButton(
                         onPressed: onCompleteActiveBooking,

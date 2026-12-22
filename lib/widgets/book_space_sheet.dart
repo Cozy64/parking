@@ -24,11 +24,17 @@ class BookSpaceSheet extends StatefulWidget {
 class _BookSpaceSheetState extends State<BookSpaceSheet> {
   final _formKey = GlobalKey<FormState>();
   final _plateController = TextEditingController();
-  int _hours = 2;
+  late DateTime _startTime;
+  late DateTime _endTime;
   bool _isBooking = false;
   String? _errorText;
 
-  static const _quickDurations = [1, 2, 4, 8, 12, 24];
+  @override
+  void initState() {
+    super.initState();
+    _startTime = DateTime.now().add(const Duration(minutes: 5));
+    _endTime = _startTime.add(const Duration(hours: 2));
+  }
 
   @override
   void dispose() {
@@ -36,7 +42,71 @@ class _BookSpaceSheetState extends State<BookSpaceSheet> {
     super.dispose();
   }
 
+  int get _hours => _endTime.difference(_startTime).inHours.clamp(1, 8760);
   double get _totalPrice => widget.space.hourlyRate * _hours;
+
+  Future<void> _pickStartTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _startTime,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_startTime),
+    );
+    if (time == null || !mounted) return;
+
+    setState(() {
+      _startTime = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+      if (_endTime.isBefore(_startTime)) {
+        _endTime = _startTime.add(const Duration(hours: 1));
+      }
+    });
+  }
+
+  Future<void> _pickEndTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _endTime,
+      firstDate: _startTime,
+      lastDate: _startTime.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_endTime),
+    );
+    if (time == null || !mounted) return;
+
+    final newEnd = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+
+    if (newEnd.isBefore(_startTime) || newEnd.isAtSameMomentAs(_startTime)) {
+      setState(() {
+        _errorText = 'End time must be after start time.';
+      });
+      return;
+    }
+
+    setState(() {
+      _endTime = newEnd;
+      _errorText = null;
+    });
+  }
 
   Future<void> _confirmRental() async {
     if (!_formKey.currentState!.validate() || _isBooking) {
@@ -52,7 +122,8 @@ class _BookSpaceSheetState extends State<BookSpaceSheet> {
       await widget.repository.rentSpace(
         space: widget.space,
         renter: widget.currentUser,
-        hours: _hours,
+        startTime: _startTime,
+        endTime: _endTime,
         vehiclePlate: _plateController.text,
       );
       if (mounted) {
@@ -128,7 +199,7 @@ class _BookSpaceSheetState extends State<BookSpaceSheet> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Hosted by ${widget.space.ownerName} • \$${widget.space.hourlyRate.toStringAsFixed(2)}/hr',
+                        'Hosted by ${widget.space.ownerName} • RM ${widget.space.hourlyRate.toStringAsFixed(2)}/hr',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -160,20 +231,34 @@ class _BookSpaceSheetState extends State<BookSpaceSheet> {
               ],
               const SizedBox(height: 16),
               Text(
-                'Rental duration',
+                'Rental Time Range',
                 style: theme.textTheme.labelLarge,
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _quickDurations.map((hours) {
-                  return ChoiceChip(
-                    label: Text('${hours}h'),
-                    selected: _hours == hours,
-                    onSelected: (_) => setState(() => _hours = hours),
-                  );
-                }).toList(),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isBooking ? null : _pickStartTime,
+                      icon: const Icon(Icons.login, size: 18),
+                      label: Text(
+                        'Start: ${_startTime.month}/${_startTime.day} ${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isBooking ? null : _pickEndTime,
+                      icon: const Icon(Icons.logout, size: 18),
+                      label: Text(
+                        'End: ${_endTime.month}/${_endTime.day} ${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -205,15 +290,15 @@ class _BookSpaceSheetState extends State<BookSpaceSheet> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Total for $_hours hour${_hours == 1 ? '' : 's'}'),
+                        Text('Total duration: $_hours hr${_hours == 1 ? '' : 's'}'),
                         Text(
-                          '\$${widget.space.hourlyRate.toStringAsFixed(2)} × $_hours',
+                          'RM ${widget.space.hourlyRate.toStringAsFixed(2)} × $_hours hr',
                           style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ),
                     Text(
-                      '\$${_totalPrice.toStringAsFixed(2)}',
+                      'RM ${_totalPrice.toStringAsFixed(2)}',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: theme.colorScheme.primary,
@@ -235,7 +320,7 @@ class _BookSpaceSheetState extends State<BookSpaceSheet> {
                 label: Text(
                   _isBooking
                       ? 'Confirming...'
-                      : 'Confirm & Rent (\$${_totalPrice.toStringAsFixed(2)})',
+                      : 'Confirm & Rent (RM ${_totalPrice.toStringAsFixed(2)})',
                 ),
               ),
             ],

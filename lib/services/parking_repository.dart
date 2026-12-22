@@ -31,6 +31,11 @@ abstract interface class ParkingRepository {
     required String description,
     required double hourlyRate,
     required List<String> amenities,
+    required String availableStartTime,
+    required String availableEndTime,
+    required DateTime availableStartDate,
+    double? latitude,
+    double? longitude,
   });
 
   Future<void> updateSpace({
@@ -41,6 +46,11 @@ abstract interface class ParkingRepository {
     required double hourlyRate,
     required List<String> amenities,
     required bool isListed,
+    required String availableStartTime,
+    required String availableEndTime,
+    required DateTime availableStartDate,
+    double? latitude,
+    double? longitude,
   });
 
   Future<void> setSpaceListed({
@@ -53,7 +63,8 @@ abstract interface class ParkingRepository {
   Future<Booking> rentSpace({
     required ParkingSpace space,
     required AppUser renter,
-    required int hours,
+    required DateTime startTime,
+    required DateTime endTime,
     required String vehiclePlate,
   });
 
@@ -140,6 +151,11 @@ class FirestoreParkingRepository implements ParkingRepository {
     required String description,
     required double hourlyRate,
     required List<String> amenities,
+    required String availableStartTime,
+    required String availableEndTime,
+    required DateTime availableStartDate,
+    double? latitude,
+    double? longitude,
   }) async {
     final now = DateTime.now();
     final docRef = _spacesRef.doc();
@@ -156,6 +172,11 @@ class FirestoreParkingRepository implements ParkingRepository {
       activeBookingId: null,
       createdAt: now,
       updatedAt: now,
+      availableStartTime: availableStartTime,
+      availableEndTime: availableEndTime,
+      availableStartDate: availableStartDate,
+      latitude: latitude,
+      longitude: longitude,
     );
 
     await docRef.set(space.toMap());
@@ -171,6 +192,11 @@ class FirestoreParkingRepository implements ParkingRepository {
     required double hourlyRate,
     required List<String> amenities,
     required bool isListed,
+    required String availableStartTime,
+    required String availableEndTime,
+    required DateTime availableStartDate,
+    double? latitude,
+    double? longitude,
   }) async {
     await _spacesRef.doc(space.id).update({
       'title': title.trim(),
@@ -179,6 +205,11 @@ class FirestoreParkingRepository implements ParkingRepository {
       'hourlyRate': hourlyRate,
       'amenities': amenities,
       'isListed': isListed,
+      'availableStartTime': availableStartTime,
+      'availableEndTime': availableEndTime,
+      'availableStartDate': Timestamp.fromDate(availableStartDate),
+      'latitude': latitude ?? space.latitude,
+      'longitude': longitude ?? space.longitude,
       'updatedAt': Timestamp.fromDate(DateTime.now()),
     });
   }
@@ -216,7 +247,8 @@ class FirestoreParkingRepository implements ParkingRepository {
   Future<Booking> rentSpace({
     required ParkingSpace space,
     required AppUser renter,
-    required int hours,
+    required DateTime startTime,
+    required DateTime endTime,
     required String vehiclePlate,
   }) async {
     if (space.ownerId == renter.uid) {
@@ -249,6 +281,7 @@ class FirestoreParkingRepository implements ParkingRepository {
         );
       }
 
+      final hours = endTime.difference(startTime).inHours.clamp(1, 8760);
       final now = DateTime.now();
       final totalPrice =
           double.parse((freshSpace.hourlyRate * hours).toStringAsFixed(2));
@@ -266,8 +299,8 @@ class FirestoreParkingRepository implements ParkingRepository {
         hours: hours,
         hourlyRate: freshSpace.hourlyRate,
         totalPrice: totalPrice,
-        startTime: now,
-        endTime: now.add(Duration(hours: hours)),
+        startTime: startTime,
+        endTime: endTime,
         status: BookingStatus.active,
         createdAt: now,
       );

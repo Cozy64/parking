@@ -17,14 +17,25 @@ class MyApp extends StatefulWidget {
   final ParkingRepository? parkingRepository;
 
   @override
-  State<MyApp> createState() => _MyAppState();
+  State<MyApp> createState() => MyAppState();
+
+  static MyAppState of(BuildContext context) =>
+      context.findAncestorStateOfType<MyAppState>()!;
 }
 
-class _MyAppState extends State<MyApp> {
+class MyAppState extends State<MyApp> {
   late final AuthService _authService =
       widget.authService ?? FirebaseAuthService();
   late final ParkingRepository _parkingRepository =
       widget.parkingRepository ?? FirestoreParkingRepository();
+
+  ThemeMode _themeMode = ThemeMode.system;
+
+  void setThemeMode(ThemeMode mode) {
+    setState(() => _themeMode = mode);
+  }
+
+  ThemeMode get themeMode => _themeMode;
 
   @override
   Widget build(BuildContext context) {
@@ -35,8 +46,17 @@ class _MyAppState extends State<MyApp> {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF1E56A0),
+          brightness: Brightness.light,
         ),
       ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1E56A0),
+          brightness: Brightness.dark,
+        ),
+      ),
+      themeMode: _themeMode,
       home: StreamBuilder<AppUser?>(
         stream: _authService.authStateChanges,
         initialData: _authService.currentUser,

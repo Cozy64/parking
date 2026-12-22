@@ -165,6 +165,11 @@ class _FakeParkingRepository implements ParkingRepository {
     required String description,
     required double hourlyRate,
     required List<String> amenities,
+    required String availableStartTime,
+    required String availableEndTime,
+    required DateTime availableStartDate,
+    double? latitude,
+    double? longitude,
   }) async {
     final now = DateTime.now();
     final space = ParkingSpace(
@@ -180,6 +185,11 @@ class _FakeParkingRepository implements ParkingRepository {
       activeBookingId: null,
       createdAt: now,
       updatedAt: now,
+      availableStartTime: availableStartTime,
+      availableEndTime: availableEndTime,
+      availableStartDate: availableStartDate,
+      latitude: latitude,
+      longitude: longitude,
     );
     _spaces.insert(0, space);
     _emitAll();
@@ -195,6 +205,11 @@ class _FakeParkingRepository implements ParkingRepository {
     required double hourlyRate,
     required List<String> amenities,
     required bool isListed,
+    required String availableStartTime,
+    required String availableEndTime,
+    required DateTime availableStartDate,
+    double? latitude,
+    double? longitude,
   }) async {
     final index = _spaces.indexWhere((s) => s.id == space.id);
     if (index == -1) return;
@@ -205,6 +220,11 @@ class _FakeParkingRepository implements ParkingRepository {
       hourlyRate: hourlyRate,
       amenities: amenities,
       isListed: isListed,
+      availableStartTime: availableStartTime,
+      availableEndTime: availableEndTime,
+      availableStartDate: availableStartDate,
+      latitude: latitude ?? space.latitude,
+      longitude: longitude ?? space.longitude,
       updatedAt: DateTime.now(),
     );
     _emitAll();
@@ -231,14 +251,16 @@ class _FakeParkingRepository implements ParkingRepository {
   Future<Booking> rentSpace({
     required ParkingSpace space,
     required AppUser renter,
-    required int hours,
+    required DateTime startTime,
+    required DateTime endTime,
     required String vehiclePlate,
   }) async {
     final index = _spaces.indexWhere((s) => s.id == space.id);
     if (index == -1 || !_spaces[index].canBeRented) {
       throw const ParkingActionException('Space unavailable.');
     }
-    final now = DateTime.now();
+    final hours = endTime.difference(startTime).inHours.clamp(1, 8760);
+    final totalPrice = space.hourlyRate * hours;
     final booking = Booking(
       id: 'booking-${_idCounter++}',
       spaceId: space.id,
@@ -252,11 +274,11 @@ class _FakeParkingRepository implements ParkingRepository {
       vehiclePlate: vehiclePlate.trim().toUpperCase(),
       hours: hours,
       hourlyRate: space.hourlyRate,
-      totalPrice: space.hourlyRate * hours,
-      startTime: now,
-      endTime: now.add(Duration(hours: hours)),
+      totalPrice: totalPrice,
+      startTime: startTime,
+      endTime: endTime,
       status: BookingStatus.active,
-      createdAt: now,
+      createdAt: DateTime.now(),
     );
     _bookings.insert(0, booking);
     _spaces[index] = _spaces[index].copyWith(activeBookingId: booking.id);
@@ -344,10 +366,8 @@ void main() {
       find.widgetWithText(TextFormField, 'Vehicle license plate'),
       'EV-777',
     );
-    await tester.tap(find.text('4h'));
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Confirm & Rent (\$20.00)'));
+    await tester.tap(find.text('Confirm & Rent (RM 10.00)'));
     await tester.pumpAndSettle();
 
     // Automatically switches to My Rentals with the active booking.
@@ -367,18 +387,20 @@ void main() {
       'Sunny Home Driveway',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Address or location'),
+      find.widgetWithText(TextFormField, 'Real-life address or location'),
       '42 Maple Ave',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Hourly rate (USD)'),
+      find.widgetWithText(TextFormField, 'Hourly rate (MYR)'),
       '3.50',
     );
-    await tester.tap(find.text('Publish Space'));
+    final publishFinder = find.widgetWithText(FilledButton, 'Publish Space');
+    await tester.ensureVisible(publishFinder);
+    await tester.tap(publishFinder);
     await tester.pumpAndSettle();
 
     expect(find.text('Sunny Home Driveway'), findsOneWidget);
-    expect(find.text('\$3.50/hr'), findsOneWidget);
+    expect(find.text('RM 3.50/hr'), findsOneWidget);
 
     // 5. Switch back to Tab 1 -> Browse Spots and verify own listing is labeled "Your space".
     await tester.tap(find.text('Rent Spot'));
@@ -480,13 +502,13 @@ void main() {
       find.widgetWithText(TextFormField, 'Vehicle license plate'),
       'FLY-202',
     );
-    await tester.tap(find.text('Confirm & Rent (\$12.00)'));
+    await tester.tap(find.text('Confirm & Rent (RM 12.00)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Active'), findsOneWidget);
 
     // End the rental from My Rentals.
-    await tester.tap(find.text('End Rental'));
+    await tester.tap(find.text('End'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(

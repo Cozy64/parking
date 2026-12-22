@@ -21,7 +21,12 @@ class ParkingSpace {
     required this.activeBookingId,
     required this.createdAt,
     required this.updatedAt,
-  });
+    this.availableStartTime = '08:00',
+    this.availableEndTime = '20:00',
+    DateTime? availableStartDate,
+    this.latitude,
+    this.longitude,
+  }) : availableStartDate = availableStartDate ?? createdAt;
 
   final String id;
   final String ownerId;
@@ -35,6 +40,11 @@ class ParkingSpace {
   final String? activeBookingId;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String availableStartTime;
+  final String availableEndTime;
+  final DateTime availableStartDate;
+  final double? latitude;
+  final double? longitude;
 
   bool get isRented => activeBookingId != null && activeBookingId!.isNotEmpty;
 
@@ -64,6 +74,11 @@ class ParkingSpace {
     bool clearActiveBookingId = false,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? availableStartTime,
+    String? availableEndTime,
+    DateTime? availableStartDate,
+    double? latitude,
+    double? longitude,
   }) {
     return ParkingSpace(
       id: id ?? this.id,
@@ -79,6 +94,11 @@ class ParkingSpace {
           clearActiveBookingId ? null : (activeBookingId ?? this.activeBookingId),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      availableStartTime: availableStartTime ?? this.availableStartTime,
+      availableEndTime: availableEndTime ?? this.availableEndTime,
+      availableStartDate: availableStartDate ?? this.availableStartDate,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
     );
   }
 
@@ -99,6 +119,11 @@ class ParkingSpace {
       activeBookingId: map['activeBookingId'] as String?,
       createdAt: _parseDate(map['createdAt']),
       updatedAt: _parseDate(map['updatedAt']),
+      availableStartTime: (map['availableStartTime'] as String?) ?? '08:00',
+      availableEndTime: (map['availableEndTime'] as String?) ?? '20:00',
+      availableStartDate: _parseDate(map['availableStartDate']),
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
     );
   }
 
@@ -115,6 +140,11 @@ class ParkingSpace {
       'activeBookingId': activeBookingId,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
+      'availableStartTime': availableStartTime,
+      'availableEndTime': availableEndTime,
+      'availableStartDate': Timestamp.fromDate(availableStartDate),
+      'latitude': latitude,
+      'longitude': longitude,
     };
   }
 

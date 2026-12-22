@@ -6,6 +6,7 @@ import '../models/parking_space.dart';
 import '../services/parking_repository.dart';
 import '../utils/formatters.dart';
 import '../widgets/book_space_sheet.dart';
+import '../widgets/parking_pass_sheet.dart';
 import '../widgets/status_badge.dart';
 
 enum _RentView { browse, myRentals }
@@ -30,6 +31,8 @@ class _RentTabState extends State<RentTab> {
   _RentView _view = _RentView.browse;
   bool _availableOnly = true;
   String _query = '';
+  Set<String> _selectedAmenityFilters = {};
+  double _maxPriceFilter = 50.0;
 
   @override
   void dispose() {
@@ -194,7 +197,80 @@ class _RentTabState extends State<RentTab> {
                     onSelected: (value) =>
                         setState(() => _availableOnly = value),
                   ),
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: const Icon(Icons.filter_list, size: 16),
+                    label: Text('Max: RM ${_maxPriceFilter.toStringAsFixed(0)}/h'),
+                    onPressed: () async {
+                      final val = await showDialog<double>(
+                        context: context,
+                        builder: (context) {
+                          double tempPrice = _maxPriceFilter;
+                          return AlertDialog(
+                            title: const Text('Filter by Max Hourly Rate'),
+                            content: StatefulBuilder(
+                              builder: (context, setStateModal) {
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text('RM ${tempPrice.toStringAsFixed(0)} / hour',
+                                        style: Theme.of(context).textTheme.titleLarge),
+                                    Slider(
+                                      value: tempPrice,
+                                      min: 2.0,
+                                      max: 100.0,
+                                      divisions: 49,
+                                      label: 'RM ${tempPrice.toStringAsFixed(0)}',
+                                      onChanged: (v) => setStateModal(() => tempPrice = v),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.of(context).pop(tempPrice),
+                                child: const Text('Apply'),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                      if (val != null) {
+                        setState(() => _maxPriceFilter = val);
+                      }
+                    },
+                  ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: ['Covered', 'EV Charger', 'Gated', '24/7 Access', 'Security Camera'].map((amenity) {
+                    final selected = _selectedAmenityFilters.contains(amenity);
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: Text(amenity),
+                        selected: selected,
+                        onSelected: (val) {
+                          setState(() {
+                            if (val) {
+                              _selectedAmenityFilters.add(amenity);
+                            } else {
+                              _selectedAmenityFilters.remove(amenity);
+                            }
+                          });
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ),
               ),
             ],
           ),
@@ -213,6 +289,14 @@ class _RentTabState extends State<RentTab> {
               final filtered = snapshot.data!.where((space) {
                 if (_availableOnly && !space.canBeRented) {
                   return false;
+                }
+                if (space.hourlyRate > _maxPriceFilter) {
+                  return false;
+                }
+                if (_selectedAmenityFilters.isNotEmpty) {
+                  if (!_selectedAmenityFilters.every((a) => space.amenities.contains(a))) {
+                    return false;
+                  }
                 }
                 if (_query.isEmpty) {
                   return true;
@@ -338,6 +422,14 @@ class _BrowseSpaceCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
+                        'Uploaded: ${formatShortDate(space.createdAt)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 10,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
                         space.title,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
@@ -395,6 +487,14 @@ class _BrowseSpaceCard extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
             ],
+            const SizedBox(height: 4),
+            Text(
+              'Available from: ${formatShortDate(space.availableStartDate)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontSize: 11,
+              ),
+            ),
             if (space.amenities.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -525,8 +625,20 @@ class _RenterBookingCard extends StatelessWidget {
             if (booking.isActive) ...[
               const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        builder: (context) => ParkingPassSheet(booking: booking),
+                      );
+                    },
+                    icon: const Icon(Icons.qr_code, size: 18),
+                    label: const Text('View QR Pass'),
+                  ),
+                  const Spacer(),
                   TextButton(
                     onPressed: onCancel,
                     child: const Text('Cancel'),
@@ -534,7 +646,7 @@ class _RenterBookingCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   FilledButton.tonal(
                     onPressed: onEnd,
-                    child: const Text('End Rental'),
+                    child: const Text('End'),
                   ),
                 ],
               ),
