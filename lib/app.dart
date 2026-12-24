@@ -40,7 +40,7 @@ class MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ParkShare',
+      title: 'ParkRent',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

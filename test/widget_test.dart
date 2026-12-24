@@ -337,7 +337,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Starts on AuthPage when signed out.
-    expect(find.text('ParkShare'), findsOneWidget);
+    expect(find.text('ParkRent'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
 
     await tester.enterText(
